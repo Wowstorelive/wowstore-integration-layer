@@ -1,0 +1,27 @@
+# Unified Orchestrator Dependencies (v2 - Production Ready)
+
+# Async Web framework (Quart = async Flask)
+quart>=0.19.0
+quart-cors>=0.7.0
+hypercorn>=0.16.0
+
+# Async HTTP client
+aiohttp>=3.9.0
+
+# Async Database (connection pooling)
+asyncpg>=0.29.0
+
+# Sync Database (fallback)
+psycopg2-binary>=2.9.9
+
+# Google Cloud / Vertex AI
+google-auth>=2.25.0
+google-cloud-aiplatform>=1.38.0
+requests>=2.31.0
+
+# Vector database (for semantic caching)
+qdrant-client>=1.7.0
+
+# Utilities
+python-dotenv>=1.0.0
+uvloop>=0.19.0  # Faster event loop

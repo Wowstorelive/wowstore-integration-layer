@@ -1,0 +1,242 @@
+{
+  "platform": {
+    "name": "Etonomous.ai",
+    "type": "B2B SaaS",
+    "description": "AI-powered e-commerce automation platform for Shopify merchants",
+    "version": "1.0.0",
+    "showcase_store": "wowstore.live"
+  },
+
+  "brands": {
+    "etonomous": {
+      "name": "Etonomous.ai",
+      "type": "B2B",
+      "domain": "etonomous.ai",
+      "target": "Shopify merchants seeking AI automation",
+      "offering": [
+        "Liquid store audits & optimization",
+        "Hydrogen migration service",
+        "AI content generation",
+        "3D product visualization",
+        "Video generation",
+        "Workflow automation"
+      ]
+    },
+    "wowstore": {
+      "name": "Wow Store",
+      "type": "B2C",
+      "domain": "wowstore.live",
+      "hydrogen_url": "wowstore-live-e73ceb638e20e1167a63.o2.myshopify.dev",
+      "purpose": [
+        "Live B2C e-commerce store",
+        "Showcase of Etonomous.ai capabilities",
+        "Proof of concept for potential B2B clients",
+        "Testing ground for new features"
+      ],
+      "features_demonstrated": [
+        "Hydrogen storefront performance",
+        "AI-generated product content",
+        "3D product previews",
+        "Automated workflows",
+        "Edge rendering speed"
+      ]
+    }
+  },
+
+  "product_tiers": {
+    "starter": {
+      "name": "Starter",
+      "target": "Small Liquid stores",
+      "features": [
+        "Store audit (SEO, Performance, Content)",
+        "AI recommendations report",
+        "Basic content generation (50 products/month)",
+        "Email support"
+      ],
+      "n8n_workflows": ["liquid-store-audit"]
+    },
+    "growth": {
+      "name": "Growth",
+      "target": "Growing Liquid stores ready for optimization",
+      "features": [
+        "Everything in Starter",
+        "AI content generation (unlimited)",
+        "SEO meta optimization",
+        "Migration assessment",
+        "Priority support"
+      ],
+      "n8n_workflows": ["liquid-store-audit", "store-migration-assessment", "ai-content-generation"]
+    },
+    "enterprise": {
+      "name": "Enterprise / Hydrogen",
+      "target": "Merchants migrating to or on Hydrogen",
+      "features": [
+        "Full Hydrogen migration service",
+        "3D product visualization",
+        "AI video generation (HuMo)",
+        "Custom workflow automation",
+        "Dedicated support",
+        "White-label option"
+      ],
+      "n8n_workflows": ["*"]
+    }
+  },
+
+  "infrastructure": {
+    "orchestrator": {
+      "service": "unified-orchestrator",
+      "namespace": "production",
+      "replicas": 2,
+      "endpoints": {
+        "internal": "http://unified-orchestrator.production.svc.cluster.local",
+        "jobs": "/api/jobs",
+        "status": "/api/status"
+      }
+    },
+    "ai_services": {
+      "vertex_ai": {
+        "project": "wowstore-ai-media-agent",
+        "location": "europe-west4",
+        "use_cases": ["content_generation", "seo_optimization", "image_analysis"]
+      },
+      "humo_gpu": {
+        "service": "ai-workstation.3d-factory.svc.cluster.local:8080",
+        "use_cases": ["video_generation", "image_processing"],
+        "auto_scale": true
+      },
+      "fal_ai": {
+        "use_cases": ["text_to_3d", "image_to_3d", "product_3d"],
+        "requires": "FAL_KEY secret"
+      }
+    },
+    "automation": {
+      "n8n": {
+        "internal": "http://n8n.n8n-workflows.svc.cluster.local:5678",
+        "workflow_count": 22,
+        "key_workflows": {
+          "store_audit": "liquid-store-audit",
+          "migration_assessment": "store-migration-assessment",
+          "content_sync": "WowStore CMS → GitHub Content Sync",
+          "auto_scaler": "AI Workstation Autoscaler"
+        }
+      }
+    },
+    "database": {
+      "host": "postgres.wowstore-data.svc.cluster.local",
+      "database": "wowstore",
+      "tables": {
+        "jobs": "ai_job_queue",
+        "audits": "store_audits",
+        "migrations": "migration_assessments",
+        "ai_content": "ai_content_log",
+        "logs": "orchestration_logs"
+      }
+    }
+  },
+
+  "merchant_journey": {
+    "phase_1_discovery": {
+      "name": "Discovery",
+      "entry_points": [
+        "Visit wowstore.live (see live demo)",
+        "Visit etonomous.ai (learn about platform)",
+        "Shopify App Store"
+      ],
+      "actions": [
+        "Browse showcase store",
+        "See AI features in action",
+        "Request demo"
+      ]
+    },
+    "phase_2_audit": {
+      "name": "Store Audit",
+      "trigger": "Merchant connects their Liquid store",
+      "workflow": "liquid-store-audit",
+      "outputs": [
+        "SEO score & issues",
+        "Performance score",
+        "Content quality score",
+        "AI opportunities identified",
+        "Migration recommendation"
+      ]
+    },
+    "phase_3_optimization": {
+      "name": "Optimization",
+      "available_for": ["starter", "growth", "enterprise"],
+      "services": [
+        "AI product descriptions",
+        "SEO meta generation",
+        "Image alt text optimization",
+        "Structured data injection"
+      ]
+    },
+    "phase_4_migration": {
+      "name": "Hydrogen Migration",
+      "available_for": ["enterprise"],
+      "workflow": "store-migration-assessment",
+      "process": [
+        "Migration readiness assessment",
+        "Theme template conversion",
+        "Content migration",
+        "Testing & QA",
+        "Go-live",
+        "Post-migration optimization"
+      ],
+      "timeline": "2-8 weeks depending on store complexity"
+    },
+    "phase_5_advanced": {
+      "name": "Advanced AI Features",
+      "available_for": ["enterprise"],
+      "requires": "Hydrogen storefront",
+      "features": [
+        "3D product visualization (FAL.ai)",
+        "AI video generation (HuMo GPU)",
+        "Real-time AI recommendations",
+        "Automated content workflows"
+      ]
+    }
+  },
+
+  "api_routes": {
+    "public": {
+      "description": "Endpoints available to merchant integrations",
+      "routes": {
+        "POST /api/audit/store": "Run store audit",
+        "GET /api/audit/{store_id}": "Get audit results",
+        "POST /api/content/generate": "Generate AI content",
+        "GET /api/migration/assess": "Run migration assessment",
+        "GET /api/status": "Platform status"
+      }
+    },
+    "internal": {
+      "description": "Internal orchestration endpoints",
+      "routes": {
+        "POST /api/jobs": "Submit processing job",
+        "GET /api/jobs/{id}": "Get job status",
+        "POST /api/humo/video": "Submit video job",
+        "POST /api/fal/product-3d": "Submit 3D rendering job",
+        "POST /api/vertex/generate": "Generate with Vertex AI",
+        "POST /api/k8s/scale": "Scale deployments"
+      }
+    }
+  },
+
+  "shopify_integration": {
+    "domains": {
+      "online_store": "wowstore.live",
+      "hydrogen": "wowstore-live-e73ceb638e20e1167a63.o2.myshopify.dev",
+      "customer_accounts": "account.wowstore.live",
+      "shopify_admin": "dtf2yg-gg.myshopify.com"
+    },
+    "github": {
+      "hydrogen_repo": "Wowstorelive/Hydrogen-v4-storefront",
+      "auto_deploy": true,
+      "branch": "main"
+    },
+    "webhooks": {
+      "content_update": "CMS → GitHub → Hydrogen deploy",
+      "order_created": "n8n workflow trigger",
+      "product_updated": "AI content refresh"
+    }
+  }
+}

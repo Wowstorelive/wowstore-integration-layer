@@ -1,0 +1,229 @@
+{
+  "name": "Unified Production Orchestration",
+  "description": "End-to-end workflow connecting CMS, HuMo (GPU), FAL.ai (3D), and Vertex AI",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "unified-production",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Production Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [250, 300],
+      "webhookId": "unified-production"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.production_type }}",
+              "operation": "equals",
+              "value2": "video"
+            }
+          ]
+        }
+      },
+      "id": "route-production-type",
+      "name": "Route by Type",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 2,
+      "position": [450, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://unified-orchestrator.production.svc.cluster.local/api/humo/video",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ input_params: $json.video_params, priority: $json.priority || 5, callback_url: $json.callback_url }) }}"
+      },
+      "id": "submit-humo-job",
+      "name": "Submit HuMo Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [650, 200],
+      "notes": "HuMo video generation - Self-hosted GPU on GKE"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://unified-orchestrator.production.svc.cluster.local/api/fal/product-3d",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ product_name: $json.product_name, description: $json.description }) }}"
+      },
+      "id": "submit-fal-3d-job",
+      "name": "Submit FAL.ai 3D Job",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [650, 400],
+      "notes": "3D rendering via FAL.ai cloud"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://unified-orchestrator.production.svc.cluster.local/api/vertex/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt: $json.ai_prompt, model: 'gemini-1.5-pro' }) }}"
+      },
+      "id": "generate-content-vertex",
+      "name": "Generate Content (Vertex AI)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [650, 600],
+      "notes": "Content generation via Vertex AI"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO workflow_executions (workflow_id, trigger_type, status, input_data, output_data) VALUES ('unified-production', 'webhook', 'completed', $1::jsonb, $2::jsonb) RETURNING id",
+        "options": {}
+      },
+      "id": "log-execution",
+      "name": "Log Execution",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.3,
+      "position": [850, 300],
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "WowStore PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, production_id: $json.production_id, jobs: { humo: $('Submit HuMo Job').item.json, fal: $('Submit FAL.ai 3D Job').item.json, vertex: $('Generate Content (Vertex AI)').item.json } }) }}"
+      },
+      "id": "respond-webhook",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1050, 300]
+    }
+  ],
+  "connections": {
+    "Production Webhook": {
+      "main": [
+        [
+          {
+            "node": "Route by Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Type": {
+      "main": [
+        [
+          {
+            "node": "Submit HuMo Job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Submit FAL.ai 3D Job",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate Content (Vertex AI)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit HuMo Job": {
+      "main": [
+        [
+          {
+            "node": "Log Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit FAL.ai 3D Job": {
+      "main": [
+        [
+          {
+            "node": "Log Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Content (Vertex AI)": {
+      "main": [
+        [
+          {
+            "node": "Log Execution",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Execution": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": ["production", "orchestration", "unified"],
+  "triggerCount": 0,
+  "updatedAt": "2024-11-26T00:00:00.000Z",
+  "versionId": "1"
+}

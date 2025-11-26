@@ -1,0 +1,148 @@
+# =============================================================================
+# Vertex AI Gateway Service
+# =============================================================================
+# Provides a unified API for all Vertex AI operations:
+# - Text generation (Gemini)
+# - Image analysis (Vision)
+# - Embeddings generation
+# - Custom model endpoints
+# =============================================================================
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vertex-gateway-config
+  namespace: production
+data:
+  # Vertex AI Configuration
+  VERTEX_AI_PROJECT: "wowstore-ai-media-agent"
+  VERTEX_AI_LOCATION: "europe-west4"
+
+  # Model endpoints
+  TEXT_MODEL: "gemini-1.5-pro"
+  VISION_MODEL: "gemini-1.5-pro-vision"
+  EMBEDDING_MODEL: "text-embedding-004"
+
+  # Rate limiting
+  MAX_REQUESTS_PER_MINUTE: "60"
+  MAX_TOKENS_PER_REQUEST: "4096"
+
+  # Caching
+  CACHE_TTL_SECONDS: "3600"
+  ENABLE_SEMANTIC_CACHE: "true"
+
+  # Qdrant (vector DB for semantic caching)
+  QDRANT_HOST: "qdrant.wowstore-data.svc.cluster.local"
+  QDRANT_PORT: "6333"
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vertex-ai-gateway
+  namespace: production
+  labels:
+    app: vertex-ai-gateway
+    tier: ai
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: vertex-ai-gateway
+  template:
+    metadata:
+      labels:
+        app: vertex-ai-gateway
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      serviceAccountName: vertex-gateway-sa
+      containers:
+        - name: gateway
+          image: gcr.io/wowstore-ai-media-agent/vertex-ai-gateway:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+              name: http
+          resources:
+            requests:
+              memory: "512Mi"
+              cpu: "250m"
+            limits:
+              memory: "1Gi"
+              cpu: "1000m"
+          envFrom:
+            - configMapRef:
+                name: vertex-gateway-config
+          env:
+            - name: GOOGLE_CLOUD_PROJECT
+              value: "wowstore-ai-media-agent"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vertex-ai-gateway
+  namespace: production
+  labels:
+    app: vertex-ai-gateway
+spec:
+  type: ClusterIP
+  selector:
+    app: vertex-ai-gateway
+  ports:
+    - port: 80
+      targetPort: 8080
+      protocol: TCP
+      name: http
+
+---
+# Service Account with Workload Identity for Vertex AI
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vertex-gateway-sa
+  namespace: production
+  annotations:
+    iam.gke.io/gcp-service-account: vertex-gateway@wowstore-ai-media-agent.iam.gserviceaccount.com
+
+---
+# HorizontalPodAutoscaler for Vertex AI Gateway
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: vertex-ai-gateway-hpa
+  namespace: production
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: vertex-ai-gateway
+  minReplicas: 2
+  maxReplicas: 10
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80

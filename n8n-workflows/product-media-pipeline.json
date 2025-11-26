@@ -1,0 +1,213 @@
+{
+  "name": "Product Media Generation Pipeline",
+  "description": "Automated pipeline for generating product media: 3D models (FAL.ai), videos (HuMo), and AI descriptions (Vertex AI)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "product-media",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook",
+      "name": "Product Media Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [250, 300],
+      "webhookId": "product-media-pipeline"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://unified-orchestrator.production.svc.cluster.local/api/vertex/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ prompt: 'Generate a compelling product description for ' + $json.product_name + '. Features: ' + ($json.features || []).join(', ') + '. Make it SEO-friendly and engaging.', model: 'gemini-1.5-pro' }) }}"
+      },
+      "id": "generate-description",
+      "name": "1. Generate Product Description",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [500, 150],
+      "notes": "Step 1: Use Vertex AI to generate product description"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://unified-orchestrator.production.svc.cluster.local/api/fal/product-3d",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ product_name: $json.product_name, description: $('1. Generate Product Description').item.json.text || $json.product_name }) }}"
+      },
+      "id": "generate-3d",
+      "name": "2. Generate 3D Model (FAL.ai)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [750, 300],
+      "notes": "Step 2: Generate 3D product model via FAL.ai"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://unified-orchestrator.production.svc.cluster.local/api/humo/video",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ input_params: { mode: 'TIA', text: $('1. Generate Product Description').item.json.text, image_url: $json.product_image_url, audio_url: $json.audio_url, resolution: '720p' }, priority: 3 }) }}"
+      },
+      "id": "generate-video",
+      "name": "3. Generate Video (HuMo GPU)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1000, 150],
+      "notes": "Step 3: Generate product video via HuMo (self-hosted GPU)"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO product_media (product_id, description, model_3d_request_id, video_job_id, status) VALUES ($1, $2, $3, $4, 'processing') RETURNING id",
+        "options": {}
+      },
+      "id": "save-to-db",
+      "name": "4. Save to Database",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.3,
+      "position": [1250, 300],
+      "credentials": {
+        "postgres": {
+          "id": "1",
+          "name": "WowStore PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.callback_url }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ status: 'processing', product_id: $json.product_id, jobs: { description: 'completed', model_3d: $('2. Generate 3D Model (FAL.ai)').item.json, video: $('3. Generate Video (HuMo GPU)').item.json } }) }}",
+        "options": {
+          "timeout": 5000
+        }
+      },
+      "id": "notify-callback",
+      "name": "5. Notify Callback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [1250, 450],
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ success: true, product_id: $json.product_id, media_generation: { description: { status: 'completed', content: $('1. Generate Product Description').item.json.text }, model_3d: { status: 'submitted', provider: 'fal.ai', request_id: $('2. Generate 3D Model (FAL.ai)').item.json.request_id }, video: { status: 'queued', provider: 'humo-gpu', job_id: $('3. Generate Video (HuMo GPU)').item.json.job_id } } }) }}"
+      },
+      "id": "respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [1500, 300]
+    }
+  ],
+  "connections": {
+    "Product Media Webhook": {
+      "main": [
+        [
+          {
+            "node": "1. Generate Product Description",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "1. Generate Product Description": {
+      "main": [
+        [
+          {
+            "node": "2. Generate 3D Model (FAL.ai)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "3. Generate Video (HuMo GPU)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "2. Generate 3D Model (FAL.ai)": {
+      "main": [
+        [
+          {
+            "node": "4. Save to Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "3. Generate Video (HuMo GPU)": {
+      "main": [
+        [
+          {
+            "node": "4. Save to Database",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "4. Save to Database": {
+      "main": [
+        [
+          {
+            "node": "5. Notify Callback",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": ["product", "media", "3d", "video", "pipeline"],
+  "triggerCount": 0,
+  "updatedAt": "2024-11-26T00:00:00.000Z",
+  "versionId": "1"
+}

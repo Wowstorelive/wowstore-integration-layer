@@ -1,0 +1,211 @@
+{
+  "name": "Liquid Store Optimization Audit",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "liquid-audit",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "audit-trigger",
+      "name": "Audit Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-900, 300],
+      "webhookId": "liquid-audit-webhook"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.body.store_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          }
+        }
+      },
+      "id": "fetch-homepage",
+      "name": "Fetch Homepage",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-700, 200]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.body.store_url }}/products.json?limit=50",
+        "options": {}
+      },
+      "id": "fetch-products-sample",
+      "name": "Fetch Products Sample",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-700, 350]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.body.store_url }}/pages.json",
+        "options": {}
+      },
+      "id": "fetch-pages",
+      "name": "Fetch Pages",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-700, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Comprehensive Liquid Store Audit\nconst storeUrl = $('Audit Trigger').first().json.body.store_url;\nconst homepageHtml = $('Fetch Homepage').first().json.data || '';\nconst products = $('Fetch Products Sample').first().json.products || [];\nconst pages = $('Fetch Pages').first().json.pages || [];\n\n// SEO Audit\nconst seoAudit = {\n  score: 0,\n  issues: [],\n  recommendations: []\n};\n\n// Check meta tags in homepage\nconst hasTitle = homepageHtml.includes('<title>');\nconst hasMetaDesc = homepageHtml.includes('meta name=\"description\"');\nconst hasOgTags = homepageHtml.includes('og:');\nconst hasStructuredData = homepageHtml.includes('application/ld+json');\n\nif (!hasTitle) seoAudit.issues.push('Missing page title');\nelse seoAudit.score += 20;\n\nif (!hasMetaDesc) seoAudit.issues.push('Missing meta description');\nelse seoAudit.score += 20;\n\nif (!hasOgTags) seoAudit.issues.push('Missing Open Graph tags for social sharing');\nelse seoAudit.score += 15;\n\nif (!hasStructuredData) seoAudit.issues.push('Missing structured data (JSON-LD)');\nelse seoAudit.score += 25;\n\n// Product SEO\nconst productsWithoutDesc = products.filter(p => !p.body_html || p.body_html.length < 100);\nif (productsWithoutDesc.length > products.length * 0.3) {\n  seoAudit.issues.push(`${productsWithoutDesc.length} products have insufficient descriptions`);\n  seoAudit.recommendations.push('Use AI to generate compelling product descriptions');\n} else {\n  seoAudit.score += 20;\n}\n\n// Performance Audit\nconst perfAudit = {\n  score: 0,\n  issues: [],\n  recommendations: []\n};\n\n// Check for common performance issues\nconst hasLazyLoading = homepageHtml.includes('loading=\"lazy\"');\nconst hasMinifiedAssets = !homepageHtml.includes('.css?') || homepageHtml.includes('.min.');\nconst imageCount = (homepageHtml.match(/<img/g) || []).length;\n\nif (!hasLazyLoading && imageCount > 5) {\n  perfAudit.issues.push('Images not lazy-loaded');\n  perfAudit.recommendations.push('Enable lazy loading for images');\n} else {\n  perfAudit.score += 25;\n}\n\nif (homepageHtml.length > 500000) {\n  perfAudit.issues.push('Homepage HTML too large (>500KB)');\n  perfAudit.recommendations.push('Consider Hydrogen for edge rendering');\n} else {\n  perfAudit.score += 25;\n}\n\n// Estimate based on page size and complexity\nperfAudit.score += Math.max(0, 50 - (imageCount * 2));\n\n// Content Audit\nconst contentAudit = {\n  score: 0,\n  issues: [],\n  recommendations: []\n};\n\nconst productsWithImages = products.filter(p => p.images && p.images.length > 0);\nconst productsWithMultipleImages = products.filter(p => p.images && p.images.length >= 3);\n\nif (productsWithImages.length < products.length * 0.9) {\n  contentAudit.issues.push(`${products.length - productsWithImages.length} products missing images`);\n} else {\n  contentAudit.score += 30;\n}\n\nif (productsWithMultipleImages.length < products.length * 0.5) {\n  contentAudit.recommendations.push('Add more product images (3+ per product recommended)');\n} else {\n  contentAudit.score += 20;\n}\n\n// Check for AI optimization opportunities\nconst aiOpportunities = [];\nif (productsWithoutDesc.length > 0) {\n  aiOpportunities.push({\n    type: 'product_descriptions',\n    count: productsWithoutDesc.length,\n    action: 'Generate AI descriptions via Vertex AI'\n  });\n}\nif (!hasStructuredData) {\n  aiOpportunities.push({\n    type: 'structured_data',\n    action: 'Auto-generate JSON-LD for products'\n  });\n}\nif (productsWithImages.length > 10) {\n  aiOpportunities.push({\n    type: '3d_visualization',\n    count: productsWithImages.length,\n    action: 'Enable 3D product preview (requires Hydrogen)'\n  });\n}\n\ncontentAudit.score += 50; // Base content score\n\n// Overall scores\nconst overallScore = Math.round(\n  (seoAudit.score * 0.35) + \n  (perfAudit.score * 0.35) + \n  (contentAudit.score * 0.30)\n);\n\n// Migration recommendation based on audit\nlet migrationAdvice = 'optimize_current';\nif (overallScore < 50 || perfAudit.score < 40) {\n  migrationAdvice = 'consider_hydrogen';\n}\nif (aiOpportunities.length >= 2 && products.length > 20) {\n  migrationAdvice = 'recommend_hydrogen';\n}\n\nreturn {\n  json: {\n    store_url: storeUrl,\n    store_type: 'liquid',\n    audit_summary: {\n      overall_score: overallScore,\n      seo_score: seoAudit.score,\n      performance_score: perfAudit.score,\n      content_score: contentAudit.score\n    },\n    seo_audit: seoAudit,\n    performance_audit: perfAudit,\n    content_audit: contentAudit,\n    store_metrics: {\n      product_count: products.length,\n      page_count: pages.length,\n      products_with_images: productsWithImages.length,\n      homepage_size_kb: Math.round(homepageHtml.length / 1024)\n    },\n    ai_opportunities: aiOpportunities,\n    migration_advice: migrationAdvice,\n    next_actions: migrationAdvice === 'recommend_hydrogen'\n      ? [\n          'Run migration assessment',\n          'Schedule Hydrogen demo',\n          'Plan AI content generation'\n        ]\n      : [\n          'Fix SEO issues identified',\n          'Optimize page performance',\n          'Add missing product content',\n          'Re-audit in 30 days'\n        ],\n    audited_at: new Date().toISOString()\n  }\n};"
+      },
+      "id": "run-audit",
+      "name": "Run Comprehensive Audit",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-300, 350]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO store_audits (store_url, store_type, overall_score, seo_score, performance_score, content_score, issues, ai_opportunities, migration_advice, audited_at) VALUES ('{{ $json.store_url }}', '{{ $json.store_type }}', {{ $json.audit_summary.overall_score }}, {{ $json.audit_summary.seo_score }}, {{ $json.audit_summary.performance_score }}, {{ $json.audit_summary.content_score }}, '{{ JSON.stringify([...$json.seo_audit.issues, ...$json.performance_audit.issues, ...$json.content_audit.issues]) }}', '{{ JSON.stringify($json.ai_opportunities) }}', '{{ $json.migration_advice }}', NOW()) RETURNING id",
+        "options": {}
+      },
+      "id": "save-audit",
+      "name": "Save Audit to DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [0, 350],
+      "credentials": {
+        "postgres": {
+          "id": "postgres-wowstore",
+          "name": "WowStore PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "recommend-migration",
+              "leftValue": "={{ $json.migration_advice }}",
+              "rightValue": "recommend_hydrogen",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-migration",
+      "name": "Recommend Migration?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [200, 350]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://n8n.n8n-workflows.svc.cluster.local:5678/webhook/store-assessment",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "store_url",
+              "value": "={{ $json.store_url }}"
+            },
+            {
+              "name": "store_type",
+              "value": "liquid"
+            },
+            {
+              "name": "monthly_orders",
+              "value": "={{ $('Audit Trigger').first().json.body.monthly_orders || 0 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "trigger-assessment",
+      "name": "Trigger Migration Assessment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [450, 250]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Run Comprehensive Audit').first().json }}",
+        "options": {}
+      },
+      "id": "respond-audit",
+      "name": "Return Audit Results",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [450, 450]
+    }
+  ],
+  "connections": {
+    "Audit Trigger": {
+      "main": [
+        [
+          { "node": "Fetch Homepage", "type": "main", "index": 0 },
+          { "node": "Fetch Products Sample", "type": "main", "index": 0 },
+          { "node": "Fetch Pages", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Fetch Homepage": {
+      "main": [
+        [{ "node": "Run Comprehensive Audit", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Products Sample": {
+      "main": [
+        [{ "node": "Run Comprehensive Audit", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Pages": {
+      "main": [
+        [{ "node": "Run Comprehensive Audit", "type": "main", "index": 0 }]
+      ]
+    },
+    "Run Comprehensive Audit": {
+      "main": [
+        [{ "node": "Save Audit to DB", "type": "main", "index": 0 }]
+      ]
+    },
+    "Save Audit to DB": {
+      "main": [
+        [{ "node": "Recommend Migration?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Recommend Migration?": {
+      "main": [
+        [{ "node": "Trigger Migration Assessment", "type": "main", "index": 0 }],
+        [{ "node": "Return Audit Results", "type": "main", "index": 0 }]
+      ]
+    },
+    "Trigger Migration Assessment": {
+      "main": [
+        [{ "node": "Return Audit Results", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    { "name": "Audit" },
+    { "name": "SEO" },
+    { "name": "Liquid" }
+  ]
+}

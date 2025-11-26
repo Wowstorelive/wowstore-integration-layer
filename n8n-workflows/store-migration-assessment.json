@@ -1,0 +1,202 @@
+{
+  "name": "Store Migration Assessment (Liquid → Hydrogen)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "store-assessment",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger",
+      "name": "Store Assessment Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [-800, 300],
+      "webhookId": "store-assessment-webhook"
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.body.store_url }}/products.json?limit=250",
+        "options": {}
+      },
+      "id": "fetch-products",
+      "name": "Fetch Store Products",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-600, 300]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.body.store_url }}/collections.json",
+        "options": {}
+      },
+      "id": "fetch-collections",
+      "name": "Fetch Collections",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [-600, 450]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Calculate Migration Readiness Score\nconst storeUrl = $('Store Assessment Trigger').first().json.body.store_url;\nconst storeType = $('Store Assessment Trigger').first().json.body.store_type || 'liquid';\nconst monthlyOrders = $('Store Assessment Trigger').first().json.body.monthly_orders || 0;\n\nconst products = $('Fetch Store Products').first().json.products || [];\nconst collections = $('Fetch Collections').first().json.collections || [];\n\nconst productCount = products.length;\nconst collectionCount = collections.length;\n\n// Calculate scores (0-100)\nlet scores = {\n  product_volume: Math.min(productCount / 2, 100),\n  order_volume: Math.min(monthlyOrders / 2, 100),\n  collection_structure: Math.min(collectionCount * 10, 100),\n  ai_readiness: 80, // Base score for structured data\n  performance_need: storeType === 'liquid' ? 70 : 30\n};\n\n// Products with images get bonus\nconst productsWithImages = products.filter(p => p.images && p.images.length > 0).length;\nscores.media_readiness = (productsWithImages / Math.max(productCount, 1)) * 100;\n\n// Calculate overall migration score\nconst weights = {\n  product_volume: 0.15,\n  order_volume: 0.25,\n  collection_structure: 0.10,\n  ai_readiness: 0.20,\n  performance_need: 0.15,\n  media_readiness: 0.15\n};\n\nlet overallScore = 0;\nfor (const [key, weight] of Object.entries(weights)) {\n  overallScore += scores[key] * weight;\n}\n\n// Migration recommendation\nlet recommendation = 'not_recommended';\nlet priority = 'low';\nlet timeline = 'no_timeline';\n\nif (overallScore >= 70) {\n  recommendation = 'highly_recommended';\n  priority = 'high';\n  timeline = '2-4 weeks';\n} else if (overallScore >= 50) {\n  recommendation = 'recommended';\n  priority = 'medium';\n  timeline = '4-8 weeks';\n} else if (overallScore >= 30) {\n  recommendation = 'consider';\n  priority = 'low';\n  timeline = 'when_ready';\n}\n\n// Benefits calculation\nconst benefits = [];\nif (storeType === 'liquid') {\n  benefits.push('40-60% faster page loads with edge rendering');\n  benefits.push('Full AI product descriptions and SEO optimization');\n}\nif (productsWithImages > 10) {\n  benefits.push('3D product visualization for ' + productsWithImages + ' products');\n}\nif (monthlyOrders > 50) {\n  benefits.push('Improved conversion with AI recommendations');\n}\nbenefits.push('Future-proof for Shopify AI features');\n\nreturn {\n  json: {\n    store_url: storeUrl,\n    store_type: storeType,\n    assessment: {\n      overall_score: Math.round(overallScore),\n      scores: scores,\n      recommendation: recommendation,\n      priority: priority,\n      estimated_timeline: timeline\n    },\n    store_metrics: {\n      product_count: productCount,\n      collection_count: collectionCount,\n      products_with_images: productsWithImages,\n      monthly_orders: monthlyOrders\n    },\n    migration_benefits: benefits,\n    next_steps: recommendation === 'highly_recommended' \n      ? ['Schedule migration consultation', 'Backup current theme', 'Plan content migration']\n      : ['Run SEO audit on current store', 'Optimize existing performance', 'Review in 30 days'],\n    hydrogen_target: {\n      template: 'wowstore-hydrogen-v4',\n      features: ['ai_content', 'edge_caching', '3d_preview', 'ai_recommendations']\n    },\n    assessed_at: new Date().toISOString()\n  }\n};"
+      },
+      "id": "calculate-score",
+      "name": "Calculate Migration Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [-200, 350]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO migration_assessments (store_url, store_type, overall_score, recommendation, metrics, benefits, assessed_at) VALUES ('{{ $json.store_url }}', '{{ $json.store_type }}', {{ $json.assessment.overall_score }}, '{{ $json.assessment.recommendation }}', '{{ JSON.stringify($json.store_metrics) }}', '{{ JSON.stringify($json.migration_benefits) }}', NOW()) RETURNING id",
+        "options": {}
+      },
+      "id": "save-assessment",
+      "name": "Save Assessment to DB",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.4,
+      "position": [100, 350],
+      "credentials": {
+        "postgres": {
+          "id": "postgres-wowstore",
+          "name": "WowStore PostgreSQL"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "high-priority",
+              "leftValue": "={{ $json.assessment.priority }}",
+              "rightValue": "high",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "check-priority",
+      "name": "High Priority?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [300, 350]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://unified-orchestrator.production.svc.cluster.local/api/jobs",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "job_type",
+              "value": "vertex_ai"
+            },
+            {
+              "name": "input_params",
+              "value": "={{ JSON.stringify({ task: 'generate_migration_report', store_url: $json.store_url, metrics: $json.store_metrics, score: $json.assessment.overall_score }) }}"
+            },
+            {
+              "name": "priority",
+              "value": "3"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "trigger-ai-report",
+      "name": "Generate AI Migration Report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [500, 250]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Calculate Migration Score').first().json }}",
+        "options": {}
+      },
+      "id": "respond-webhook",
+      "name": "Return Assessment",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [500, 450]
+    }
+  ],
+  "connections": {
+    "Store Assessment Trigger": {
+      "main": [
+        [
+          { "node": "Fetch Store Products", "type": "main", "index": 0 },
+          { "node": "Fetch Collections", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Fetch Store Products": {
+      "main": [
+        [
+          { "node": "Calculate Migration Score", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Fetch Collections": {
+      "main": [
+        [
+          { "node": "Calculate Migration Score", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Calculate Migration Score": {
+      "main": [
+        [
+          { "node": "Save Assessment to DB", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Save Assessment to DB": {
+      "main": [
+        [
+          { "node": "Check Priority?", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "High Priority?": {
+      "main": [
+        [
+          { "node": "Generate AI Migration Report", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "Return Assessment", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Generate AI Migration Report": {
+      "main": [
+        [
+          { "node": "Return Assessment", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    { "name": "Migration" },
+    { "name": "Assessment" },
+    { "name": "AI" }
+  ]
+}

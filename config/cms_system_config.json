@@ -1,0 +1,180 @@
+{
+  "wowstore_integration": {
+    "version": "1.0.0",
+    "last_updated": "2025-11-26",
+
+    "endpoints": {
+      "orchestrator": {
+        "internal": "http://unified-orchestrator.production.svc.cluster.local",
+        "health": "/health",
+        "status": "/api/status",
+        "jobs": "/api/jobs"
+      },
+      "hydrogen_storefront": {
+        "production": "https://wowstore-live-e73ceb638e20e1167a63.o2.myshopify.dev",
+        "domain": "wowstore.live",
+        "github_repo": "Wowstorelive/Hydrogen-v4-storefront",
+        "auto_deploy": true
+      },
+      "cms_api": {
+        "url": "https://api.wowstore.live",
+        "admin": "https://cms.wowstore.live"
+      },
+      "n8n": {
+        "internal": "http://n8n.n8n-workflows.svc.cluster.local:5678",
+        "workflows_count": 22
+      }
+    },
+
+    "store_types": {
+      "liquid": {
+        "description": "Traditional Shopify Liquid theme stores",
+        "optimization_path": "n8n_audit",
+        "migration_target": "hydrogen",
+        "features": {
+          "ai_content": true,
+          "seo_audit": true,
+          "performance_audit": true,
+          "3d_product_preview": false
+        }
+      },
+      "hydrogen": {
+        "description": "Modern React-based Shopify storefront",
+        "optimization_path": "full_ai",
+        "features": {
+          "ai_content": true,
+          "seo_audit": true,
+          "performance_audit": true,
+          "3d_product_preview": true,
+          "ai_recommendations": true,
+          "edge_rendering": true
+        }
+      }
+    },
+
+    "migration_assessment": {
+      "triggers": {
+        "performance_score_below": 60,
+        "monthly_orders_above": 100,
+        "product_count_above": 50,
+        "merchant_request": true
+      },
+      "benefits": [
+        "40-60% faster page loads with edge rendering",
+        "Full AI product descriptions and SEO",
+        "3D product visualization ready",
+        "Better mobile experience",
+        "Future-proof for Shopify AI features"
+      ],
+      "workflow_id": "store-migration-assessment"
+    },
+
+    "routing_rules": {
+      "liquid_store_audit": {
+        "trigger": "new_liquid_store_connected",
+        "workflow": "liquid-store-audit",
+        "actions": [
+          "run_performance_audit",
+          "run_seo_audit",
+          "generate_optimization_report",
+          "calculate_migration_score",
+          "notify_merchant"
+        ]
+      },
+      "hydrogen_optimization": {
+        "trigger": "hydrogen_store_connected",
+        "workflow": "hydrogen-full-optimization",
+        "actions": [
+          "enable_ai_content",
+          "enable_3d_preview",
+          "setup_edge_caching",
+          "enable_ai_recommendations"
+        ]
+      },
+      "content_generation": {
+        "job_type": "vertex_ai",
+        "endpoint": "/api/vertex/generate",
+        "use_cases": [
+          "product_descriptions",
+          "seo_meta_tags",
+          "collection_descriptions",
+          "blog_posts"
+        ]
+      },
+      "3d_rendering": {
+        "job_type": "3d_render",
+        "endpoint": "/api/fal/product-3d",
+        "available_for": ["hydrogen"],
+        "note": "Requires FAL_KEY configuration"
+      },
+      "video_generation": {
+        "job_type": "humo_video",
+        "endpoint": "/api/humo/video",
+        "processor": "ai-workstation (GPU)",
+        "auto_scale": true
+      }
+    },
+
+    "ai_services": {
+      "vertex_ai": {
+        "project": "wowstore-ai-media-agent",
+        "location": "europe-west4",
+        "models": {
+          "content": "gemini-1.5-pro",
+          "vision": "gemini-1.5-pro-vision",
+          "embeddings": "textembedding-gecko"
+        },
+        "use_cases": {
+          "product_description": {
+            "model": "gemini-1.5-pro",
+            "prompt_template": "product_description_v1",
+            "languages": ["en", "nl", "de", "fr"]
+          },
+          "seo_optimization": {
+            "model": "gemini-1.5-pro",
+            "prompt_template": "seo_meta_v1",
+            "outputs": ["title", "description", "keywords"]
+          },
+          "image_analysis": {
+            "model": "gemini-1.5-pro-vision",
+            "use_cases": ["product_tagging", "quality_check", "alt_text"]
+          }
+        }
+      },
+      "humo_gpu": {
+        "service": "ai-workstation.3d-factory.svc.cluster.local:8080",
+        "gpu_type": "L4/T4",
+        "auto_scale": {
+          "min_replicas": 0,
+          "max_replicas": 3,
+          "scale_up_threshold": "1 pending job",
+          "scale_down_after": "10 minutes idle"
+        },
+        "capabilities": ["video_generation", "image_processing"]
+      },
+      "fal_ai": {
+        "status": "pending_configuration",
+        "capabilities": ["text_to_3d", "image_to_3d", "product_3d"],
+        "note": "Set FAL_KEY secret to enable"
+      }
+    },
+
+    "database": {
+      "host": "postgres.wowstore-data.svc.cluster.local",
+      "database": "wowstore",
+      "tables": {
+        "ai_job_queue": "AI processing jobs",
+        "orchestration_logs": "System activity logs",
+        "store_audits": "Store performance audits",
+        "migration_assessments": "Migration readiness scores"
+      }
+    },
+
+    "shopify_domains": {
+      "online_store_primary": "wowstore.live",
+      "hydrogen_primary": "wowstore-live-e73ceb638e20e1167a63.o2.myshopify.dev",
+      "customer_accounts": "account.wowstore.live",
+      "shopify_default": "dtf2yg-gg.myshopify.com"
+    }
+  }
+}

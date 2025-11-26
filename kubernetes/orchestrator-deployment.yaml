@@ -1,0 +1,240 @@
+# =============================================================================
+# Unified Orchestrator Kubernetes Deployment
+# =============================================================================
+# Central service that connects:
+# - Kubernetes (AI Workstation scaling)
+# - HuMo (Self-hosted GPU on GKE for video generation)
+# - FAL.ai (Cloud 3D rendering)
+# - n8n (Workflow automation)
+# - Vertex AI (LLM/Vision endpoints)
+# =============================================================================
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: orchestrator-config
+  namespace: production
+data:
+  # PostgreSQL
+  POSTGRES_HOST: "postgres.wowstore-data.svc.cluster.local"
+  POSTGRES_DB: "wowstore"
+  POSTGRES_USER: "wowstore_user"
+  POSTGRES_PORT: "5432"
+
+  # n8n
+  N8N_URL: "http://n8n.n8n-workflows.svc.cluster.local:5678"
+
+  # Vertex AI
+  VERTEX_AI_PROJECT: "wowstore-ai-media-agent"
+  VERTEX_AI_LOCATION: "europe-west4"
+
+  # HuMo (Self-hosted GPU)
+  AI_WORKSTATION_SERVICE: "http://ai-workstation.3d-factory.svc.cluster.local:8080"
+
+  # FAL.ai (3D Rendering)
+  FAL_WEBHOOK_URL: "http://unified-orchestrator.production.svc.cluster.local/webhooks/fal"
+
+  # Services
+  SHOPIFY_MCP_URL: "http://shopify-mcp-server.production.svc.cluster.local:3000"
+  CMS_API_URL: "https://api.wowstore.live"
+
+  # Logging
+  LOG_LEVEL: "INFO"
+
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: unified-orchestrator
+  namespace: production
+  labels:
+    app: unified-orchestrator
+    tier: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: unified-orchestrator
+  template:
+    metadata:
+      labels:
+        app: unified-orchestrator
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      serviceAccountName: orchestrator-sa
+      containers:
+        - name: orchestrator
+          image: gcr.io/wowstore-ai-media-agent/unified-orchestrator:v2
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8080
+              name: http
+          resources:
+            requests:
+              memory: "256Mi"
+              cpu: "200m"
+            limits:
+              memory: "512Mi"
+              cpu: "500m"
+          envFrom:
+            - configMapRef:
+                name: orchestrator-config
+          env:
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: orchestrator-db-secret
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: orchestrator-db-secret
+                  key: POSTGRES_PASSWORD
+            - name: N8N_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: n8n-api-key
+                  key: api-key
+                  optional: true
+            - name: FAL_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: FAL_KEY
+                  optional: true
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: unified-orchestrator
+  namespace: production
+  labels:
+    app: unified-orchestrator
+spec:
+  type: ClusterIP
+  selector:
+    app: unified-orchestrator
+  ports:
+    - port: 80
+      targetPort: 8080
+      protocol: TCP
+      name: http
+
+---
+# Service Account with RBAC for K8s API access
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: orchestrator-sa
+  namespace: production
+  annotations:
+    iam.gke.io/gcp-service-account: orchestrator@wowstore-ai-media-agent.iam.gserviceaccount.com
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: orchestrator-role
+rules:
+  # Deployment scaling permissions
+  - apiGroups: ["apps"]
+    resources: ["deployments", "deployments/scale"]
+    verbs: ["get", "list", "watch", "update", "patch"]
+  # Pod status permissions
+  - apiGroups: [""]
+    resources: ["pods", "pods/log"]
+    verbs: ["get", "list", "watch"]
+  # Node information (for GPU availability)
+  - apiGroups: [""]
+    resources: ["nodes"]
+    verbs: ["get", "list"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: orchestrator-binding
+subjects:
+  - kind: ServiceAccount
+    name: orchestrator-sa
+    namespace: production
+roleRef:
+  kind: ClusterRole
+  name: orchestrator-role
+  apiGroup: rbac.authorization.k8s.io
+
+---
+# Network Policy for orchestrator
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: orchestrator-network-policy
+  namespace: production
+spec:
+  podSelector:
+    matchLabels:
+      app: unified-orchestrator
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    # Allow from ingress
+    - from:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    # DNS
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: UDP
+          port: 53
+    # PostgreSQL
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: wowstore-data
+      ports:
+        - protocol: TCP
+          port: 5432
+    # n8n
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: n8n-workflows
+      ports:
+        - protocol: TCP
+          port: 5678
+    # AI Workstation
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              name: 3d-factory
+      ports:
+        - protocol: TCP
+          port: 8080
+    # External (Vertex AI, GCS)
+    - to:
+        - namespaceSelector: {}
+      ports:
+        - protocol: TCP
+          port: 443
+        - protocol: TCP
+          port: 80
